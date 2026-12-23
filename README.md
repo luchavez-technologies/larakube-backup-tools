@@ -15,6 +15,7 @@ backups (`backup:run`, `backup:schedule`). You don't run it yourself.
 | --- | --- | --- |
 | `kubectl` | 1.37 | Streams each database dump and volume archive out of the pod that owns it (`kubectl exec`), so the backup never has to mount the apps' volumes itself. kubectl supports servers one minor version either side, so 1.37 covers clusters on Kubernetes 1.36 to 1.38. |
 | `openssl` | 3.5 | Encrypts every item (AES-256, key from the passphrase) before anything leaves the cluster. Nothing is uploaded unencrypted. |
+| `age` | 1.4 | Encrypts a renter's backup to their public key. The server holds only that public key, so it can lock backups but never unlock them; the secret key stays with the person. |
 | `aws` (AWS CLI v2) | 2 | Uploads to any S3-compatible storage (Cloudflare R2, Backblaze B2, DigitalOcean Spaces, AWS S3), writes the manifest and prunes old backups. |
 | `sqlite3` | 3.54 | Takes SQLite's online backup: a consistent copy of a live database while the app keeps writing. Copying the files with `tar` can catch the database and its write-ahead log out of step. App images don't ship `sqlite3`. |
 | GNU `tar` | 1.35 | Its `--transform` puts those SQLite copies back under their original names in the volume archive, so a restore works the same as for any volume. Alpine's built-in BusyBox `tar` doesn't have it. |
@@ -27,6 +28,7 @@ backups (`backup:run`, `backup:schedule`). You don't run it yourself.
   - `encrypt` has the passphrase (openssl);
   - `upload` has the storage keys (aws).
 - **The SQLite helper pod**, for any app whose package lists SQLite files under `backup.volumes[].sqlite` (n8n, Grafana, Metabase, NetBird, PocketBase, Vaultwarden and WordPress when they run on SQLite). It runs on the app's node, mounts the same volume, takes the online backup and streams the archive. Both `backup:run` and the CronJob use it.
+- **A renter's backup** (`backup:schedule --guest`), inside the renter's own space. It has no cluster access: it reaches its databases and storage with each app's own login, mounts the app volumes read-only, and encrypts with `age` to the renter's public key.
 - **Paused apps:** the same helper pod archives the volume of an app scaled to zero, which has no running pod to `exec` into.
 
 `backup:run` and `backup:restore` themselves run on the operator's machine and use its own tools. Only the steps that must run inside the cluster use this image.
